@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Tuba's Interactive Quantum Tunneling</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0b0c10; color: #c5c6c7; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 20px; }
+        canvas { background-color: #1f2833; border: 2px solid #45a29e; border-radius: 8px; box-shadow: 0 0 25px rgba(102, 252, 241, 0.2); margin-bottom: 20px; cursor: default; }
+        .dashboard { display: flex; gap: 20px; background: #111; padding: 20px; border-radius: 10px; width: 1000px; box-sizing: border-box; justify-content: space-between; }
+        .controls { flex: 1; display: flex; flex-direction: column; gap: 15px; }
+        .insight-box { flex: 2; background: #1f2833; padding: 20px; border-radius: 8px; border-left: 5px solid #66fcf1; font-size: 15px; line-height: 1.6; }
+        input[type=range] { width: 100%; accent-color: #66fcf1; }
+        label { font-weight: bold; color: #fff; }
+        .highlight { color: #66fcf1; font-weight: bold; }
+        button { padding: 12px; background-color: #66fcf1; color: #000; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.2s; text-transform: uppercase; }
+        button:hover { background-color: #45a29e; color: #fff; }
+        .math-eq { background: #0b0c10; padding: 10px; border-radius: 5px; font-family: 'Courier New', Courier, monospace; color: #fff; text-align: center; margin: 10px 0; border: 1px solid #333; }
+    </style>
+</head>
+<body>
+
+    <h2 style="color: #66fcf1; letter-spacing: 2px;">INTERACTIVE QUANTUM BARRIER DYNAMICS</h2>
+    <canvas id="simCanvas" width="1000" height="450"></canvas>
+
+    <div class="dashboard">
+        <div class="controls">
+            <div>
+                <label>Energy (E): <span id="eVal" class="highlight">45</span> eV</label>
+                <input type="range" id="energy" min="10" max="180" value="45">
+            </div>
+            <div>
+                <label>Barrier Height (V₀): <span id="vVal" class="highlight">90</span> eV</label>
+                <input type="range" id="v0" min="20" max="200" value="90">
+            </div>
+            <div>
+                <label>Barrier Width (L): <span id="wVal" class="highlight">60</span> pm</label>
+                <input type="range" id="width" min="10" max="250" value="60">
+            </div>
+            <div style="background: #0b0c10; padding: 10px; border-radius: 5px; border: 1px solid #45a29e;">
+                <div style="color: #32CD32; font-weight: bold; margin-bottom: 5px;">Transmission (T): <span id="tVal">0.00%</span></div>
+                <div style="color: #FF6B6B; font-weight: bold;">Reflection (R): <span id="rVal">100.00%</span></div>
+            </div>
+            <button onclick="fireParticle()">Fire Wave Packet</button>
+        </div>
+        
+        <div class="insight-box">
+            <h3 style="margin-top: 0; color: #66fcf1;">The Quantum Insight</h3>
+            <div id="insightText">Loading physical insights...</div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Physics Variables
+    let E = 45, V0 = 90, L = 60;
+    let T = 0, R = 1, kappa = 0;
+    
+    // Animation Variables
+    let time = 0;
+    let packetX = 100;
+    let waveState = 'incident'; // incident, splitting, separated
+    const waveWidth = 50; 
+    
+    // Interaction Variables
+    let dragging = null; // 'energy', 'height', 'width_left', 'width_right'
+    let hoverState = null;
+
+    function calculatePhysics() {
+        if (E < V0) {
+            kappa = Math.sqrt(V0 - E) * 0.1;
+            let sinhTerm = Math.sinh(kappa * L * 0.05);
+            T = 1 / (1 + (Math.pow(V0, 2) * Math.pow(sinhTerm, 2)) / (4 * E * (V0 - E)));
+            R = 1 - T;
+        } else if (E > V0) {
+            let k_prime = Math.sqrt(E - V0) * 0.1;
+            let sinTerm = Math.sin(k_prime * L * 0.05);
+            T = 1 / (1 + (Math.pow(V0, 2) * Math.pow(sinTerm, 2)) / (4 * E * (E - V0)));
+            R = 1 - T;
+        } else {
+            T = 0; R = 1;
+        }
+        
+        document.getElementById('tVal').innerText = (T * 100).toFixed(4) + "%";
+        document.getElementById('rVal').innerText = (R * 100).toFixed(4) + "%";
+        updateInsight();
+    }
+
+    function updateInsight() {
+        let insight = document.getElementById('insightText');
+        if (E < V0) {
+            insight.innerHTML = `
+                When <strong>E < V₀</strong>, classical physics says the particle bounces back 100%. But look at the math for <strong>Region II</strong> (inside the barrier). The wave number becomes imaginary, turning the oscillating wave into a real exponential decay:
+                <div class="math-eq">ψ_II(x) = C e^{-κx} + D e^{κx}</div>
+                Because the wave doesn't immediately drop to zero, a tiny probability "bleeds" through the wall. If the wall is thin enough, the wave emerges in <strong>Region III</strong> with lower amplitude but the same exact frequency!
+                <br><br><em>Try this:</em> Hover over the barrier's right edge on the graph and drag it to make the wall wider. Watch how fast <strong>T</strong> drops to zero!
+            `;
+        } else {
+            insight.innerHTML = `
+                When <strong>E > V₀</strong>, the particle has enough energy to fly right over the barrier. But quantum mechanics is entirely about wave behavior. 
+                <div class="math-eq">ψ_II(x) = A e^{ik'x} + B e^{-ik'x}</div>
+                Because the potential energy suddenly changes, the wave's momentum changes. This sudden boundary causes a portion of the wave to reflect backwards, even though there's no classical reason for it to bounce! Notice the Reflection (R) isn't zero.
+            `;
+        }
+    }
+
+    function syncUI() {
+        document.getElementById('energy').value = E;
+        document.getElementById('eVal').innerText = E.toFixed(0);
+        document.getElementById('v0').value = V0;
+        document.getElementById('vVal').innerText = V0.toFixed(0);
+        document.getElementById('width').value = L;
+        document.getElementById('wVal').innerText = L.toFixed(0);
+        calculatePhysics();
+    }
+
+    // Attach HTML sliders
+    ['energy', 'v0', 'width'].forEach(id => {
+        document.getElementById(id).addEventListener('input', (e) => {
+            if (id === 'energy') E = parseFloat(e.target.value);
+            if (id === 'v0') V0 = parseFloat(e.target.value);
+            if (id === 'width') L = parseFloat(e.target.value);
+            syncUI();
+        });
+    });
+
+    function fireParticle() {
+        time = 0;
+        packetX = 50;
+        waveState = 'incident';
+    }
+
+    // --- MOUSE INTERACTION ON CANVAS ---
+    canvas.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+        
+        let bCenter = 500;
+        let bStart = bCenter - L/2;
+        let bEnd = bCenter + L/2;
+        let eY = 400 - (E * 2);
+        let vY = 400 - (V0 * 2);
+
+        // Handle Dragging
+        if (dragging === 'energy') { E = Math.max(10, Math.min(180, (400 - mouseY) / 2)); syncUI(); return; }
+        if (dragging === 'height') { V0 = Math.max(20, Math.min(200, (400 - mouseY) / 2)); syncUI(); return; }
+        if (dragging === 'width_right') { L = Math.max(10, Math.min(250, (mouseX - bCenter) * 2)); syncUI(); return; }
+        if (dragging === 'width_left') { L = Math.max(10, Math.min(250, (bCenter - mouseX) * 2)); syncUI(); return; }
+
+        // Determine Hover State
+        hoverState = null;
+        canvas.style.cursor = 'default';
+        if (Math.abs(mouseY - eY) < 10) { hoverState = 'energy'; canvas.style.cursor = 'ns-resize'; }
+        else if (Math.abs(mouseY - vY) < 10 && mouseX > bStart && mouseX < bEnd) { hoverState = 'height'; canvas.style.cursor = 'ns-resize'; }
+        else if (Math.abs(mouseX - bEnd) < 10 && mouseY > vY && mouseY < 400) { hoverState = 'width_right'; canvas.style.cursor = 'ew-resize'; }
+        else if (Math.abs(mouseX - bStart) < 10 && mouseY > vY && mouseY < 400) { hoverState = 'width_left'; canvas.style.cursor = 'ew-resize'; }
+    });
+
+    canvas.addEventListener('mousedown', () => { if (hoverState) dragging = hoverState; });
+    canvas.addEventListener('mouseup', () => { dragging = null; });
+    canvas.addEventListener('mouseleave', () => { dragging = null; });
+
+    // --- DRAWING FUNCTIONS ---
+    function drawGaussianWave(xCenter, amp, color, direction, isDecay) {
+        ctx.beginPath();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = color;
+        
+        for (let x = 0; x < canvas.width; x++) {
+            let envelope = amp * Math.exp(-Math.pow(x - xCenter, 2) / (2 * Math.pow(waveWidth, 2)));
+            let oscillation = isDecay ? 1 : Math.cos(0.5 * x - direction * time * 0.15);
+            let yVal = 300 - (envelope * oscillation * 80);
+            
+            if (x === 0) ctx.moveTo(x, yVal);
+            else ctx.lineTo(x, yVal);
+        }
+        ctx.stroke();
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let bCenter = 500;
+        let bStart = bCenter - L/2;
+        let bEnd = bCenter + L/2;
+
+        // Draw Interactive Elements
+        let eY = 400 - (E * 2);
+        ctx.strokeStyle = hoverState === 'energy' ? "#fff" : "rgba(102, 252, 241, 0.6)";
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(0, eY); ctx.lineTo(1000, eY); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#66fcf1"; ctx.font = "14px sans-serif"; ctx.fillText("Energy Level", 10, eY - 10);
+
+        let vY = 400 - (V0 * 2);
+        ctx.fillStyle = "rgba(233, 69, 96, 0.2)";
+        ctx.fillRect(bStart, vY, L, 400 - vY);
+        
+        // Highlight borders if hovered
+        ctx.strokeStyle = hoverState === 'height' ? "#fff" : "#e94560";
+        ctx.lineWidth = hoverState === 'height' ? 4 : 2;
+        ctx.beginPath(); ctx.moveTo(bStart, vY); ctx.lineTo(bEnd, vY); ctx.stroke(); // Top
+        
+        ctx.strokeStyle = hoverState === 'width_left' ? "#fff" : "#e94560";
+        ctx.lineWidth = hoverState === 'width_left' ? 4 : 2;
+        ctx.beginPath(); ctx.moveTo(bStart, vY); ctx.lineTo(bStart, 400); ctx.stroke(); // Left
+        
+        ctx.strokeStyle = hoverState === 'width_right' ? "#fff" : "#e94560";
+        ctx.lineWidth = hoverState === 'width_right' ? 4 : 2;
+        ctx.beginPath(); ctx.moveTo(bEnd, vY); ctx.lineTo(bEnd, 400); ctx.stroke(); // Right
+
+        // Base Line
+        ctx.strokeStyle = "#444"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, 400); ctx.lineTo(1000, 400); ctx.stroke();
+
+        // Wave Physics Engine
+        let speed = 1.5;
+
+        if (waveState === 'incident') {
+            packetX += speed;
+            drawGaussianWave(packetX, 1, '#00FFFF', 1, false); // Cyan Incident
+            if (packetX >= bStart) waveState = 'splitting';
+        } 
+        else if (waveState === 'splitting') {
+            packetX += speed * 0.4; // Very slow through interaction
+            let depth = packetX - bStart;
+
+            if (E < V0) {
+                // Orange Evanescent Decay connecting the waves
+                let decayAmp = Math.exp(-kappa * depth * 0.1);
+                drawGaussianWave(bStart + depth/2, decayAmp, '#FFA500', 0, true); 
+            } else {
+                drawGaussianWave(packetX, 1, '#00FFFF', 1, false); // Over barrier
+            }
+
+            // Reflected wave starting to move backwards
+            let refX = bStart - (packetX - bStart);
+            drawGaussianWave(refX, Math.sqrt(R), '#FF6B6B', -1, false); // Red Reflected
+
+            if (packetX >= bEnd + waveWidth) waveState = 'separated';
+        } 
+        else if (waveState === 'separated') {
+            packetX += speed;
+            // Transmitted Wave
+            drawGaussianWave(packetX, Math.sqrt(T), '#32CD32', 1, false); // Green Transmitted
+            // Reflected Wave
+            let refX = bStart - (packetX - bStart);
+            drawGaussianWave(refX, Math.sqrt(R), '#FF6B6B', -1, false);
+        }
+
+        time++;
+        requestAnimationFrame(animate);
+    }
+    
+    syncUI();
+    animate();
+</script>
+</body>
+</html>
